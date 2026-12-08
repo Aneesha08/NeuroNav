@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Outputs
+*.png
+*.mp4
+*.log
+
+# Preserve research figures and validation logs
+!final_results/*.png
+!pilot/*.png
+!validation/*.png
+!verification/*.png
+!verification/logs/*.log
+!report/media/*.png
+*.aux
+*.out
+*.toc

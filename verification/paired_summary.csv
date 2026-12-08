@@ -1,0 +1,9 @@
+phase,metric,seeds,paired_difference,bootstrap_low,bootstrap_high,positive_seeds
+initial,reward_occupancy,2,0.0,0.0,0.0,0
+initial,penalty_occupancy,2,0.0,0.0,0.0,0
+initial,mean_reward,2,0.0,0.0,0.0,0
+initial,spikes_per_agent_step,2,0.0,0.0,0.0,0
+relocated,reward_occupancy,2,0.0,0.0,0.0,0
+relocated,penalty_occupancy,2,0.0,0.0,0.0,0
+relocated,mean_reward,2,0.0,0.0,0.0,0
+relocated,spikes_per_agent_step,2,0.0,0.0,0.0,0

@@ -1,0 +1,559 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,graphicx,longtable,booktabs,array,calc,hyperref,listings,xcolor,fancyhdr}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{4pt}
+\lstset{language=Python,basicstyle=\ttfamily\scriptsize,breaklines=true,columns=fullflexible,numbers=left,numberstyle=\tiny,showstringspaces=false,frame=single,literate={§}{{\S}}1 {λ}{{$\lambda$}}1 {±}{{$\pm$}}1 {≈}{{$\approx$}}1 {—}{{--}}1 {γ}{{$\gamma$}}1 {δ}{{$\delta$}}1}
+\pagestyle{fancy}\fancyhf{}\fancyfoot[C]{\thepage}\fancyfoot[R]{\small FNU Aneesha Fatima, 12/10/2026}\renewcommand{\headrulewidth}{0pt}
+\begin{document}
+\begin{titlepage}\centering\vspace*{1.5in}
+{\LARGE\bfseries NeuroNav: Reward-Modulated Spiking Neural Networks for Adaptive Navigation\par}
+\vspace{1in}{\large FNU Aneesha Fatima\par}
+% Add other authors here if applicable.
+\vfill December 10, 2026\\ 525 Brain-Inspired Computing\\ Prof. Konstantinos Michmizos
+\end{titlepage}
+\thispagestyle{empty}\null\newpage\setcounter{page}{1}
+\section*{Abstract}\label{abstract}
+
+Adaptive navigation requires an agent to associate sensory events and
+actions with delayed environmental feedback. NeuroNav investigates
+whether a reward-modulated spiking neural network can improve navigation
+without backpropagation and remain useful after reward locations change.
+A feed-forward leaky integrate-and-fire network with eligibility traces,
+homeostatic exploration and a temporal-difference critic was evaluated
+against an initially frozen network across ten paired seeds. Four agents
+were simulated for 20,000 steps before and after reward relocation.
+Learning increased reward occupancy by 2.64 and 5.13 percentage points
+in the initial and relocated phases, respectively. Mean reward improved
+by 0.0340 per agent-step after relocation, but punishment occupancy also
+increased. Hidden and output spike activity approximately doubled. These
+results support improved reward-region engagement under environmental
+change, while showing that reliable punishment avoidance and energy
+efficiency remain unestablished.
+
+\section{Introduction}\label{introduction}
+
+Autonomous agents operating in changing environments must convert
+incomplete sensory information into actions while learning from the
+consequences of those actions. Conventional navigation controllers can
+use explicit maps, hand-designed rules or gradient-based training, but
+these approaches do not necessarily capture the local, event-driven
+mechanisms through which biological nervous systems adapt. Spiking
+neural networks offer an alternative computational framework in which
+information is represented by discrete events and synaptic changes can
+depend on the timing of activity. Such mechanisms are relevant to
+adaptive robotics and neuromorphic computing, where learning from
+ongoing interaction rather than labeled trajectories is desirable.
+
+NeuroNav evaluates whether local reward-modulated synaptic plasticity
+increases the time an embodied agent spends in beneficial regions and
+whether that advantage persists when the locations of those regions
+change. The task also tests an important distinction between attraction
+to positive outcomes and avoidance of negative outcomes. A controller
+that visits more rewarding locations may still perform poorly if it
+enters dangerous locations more frequently. Reward occupancy, punishment
+occupancy and net reward are therefore considered together rather than
+treating any single measure as evidence of successful navigation.
+
+The study extends an inherited spiking navigation simulator with a
+controlled reward-relocation experiment, a learning-disabled comparison,
+automated paired-seed analysis and an interactive visualization
+interface. Both experimental conditions use the same neural motor
+pathway; no hand-coded steering is introduced into the comparison. The
+central question is whether enabling the existing plasticity mechanisms
+produces a behavioral advantage under a change in reward location, and
+what trade-offs accompany that advantage.
+
+\section{Background and Theory}\label{background-and-theory}
+
+\subsection{Spiking neurons and temporal
+coding}\label{spiking-neurons-and-temporal-coding}
+
+A leaky integrate-and-fire (LIF) neuron represents membrane voltage as a
+state that accumulates input current while relaxing toward a resting
+potential. When voltage reaches a threshold, the neuron emits a spike,
+resets and enters a refractory period. The model captures the temporal
+integration and thresholding properties of biological neurons without
+simulating individual ion channels. NeuroNav uses the exponential
+solution of the membrane equation for a constant current over a
+simulation step:
+
+\begin{equation}\tau_m\frac{dV}{dt}=-(V-V_{\mathrm{rest}})+R_m I\end{equation}
+
+\begin{equation}V(t+\Delta t)=V_{\mathrm{rest}}+R_m I+[V(t)-V_{\mathrm{rest}}-R_m I]\exp(-\Delta t/\tau_m)\end{equation}
+
+Here V is membrane potential, I is input current, \(R_m\) is membrane
+resistance and \(\tau_m\) is the membrane time constant. The exponential update
+avoids numerical instability associated with a coarse explicit
+integration step. Sensory events are encoded as stochastic spikes, while
+motor commands depend on smoothed output firing rates. Thus the network
+uses event-based communication even though its implementation advances
+in fixed time increments.
+
+\subsection{Eligibility traces and reward-modulated
+plasticity}\label{eligibility-traces-and-reward-modulated-plasticity}
+
+Spike-timing-dependent plasticity (STDP) links synaptic modification to
+the relative timing of presynaptic and postsynaptic spikes. Experimental
+work by Markram et al. {[}1{]} demonstrates the importance of spike
+timing in synaptic efficacy. In a navigation task, however, a useful
+action may precede its reward. A purely immediate timing rule cannot
+reliably associate these separated events. Eligibility traces provide a
+temporary synaptic memory of recent activity, allowing a later
+modulatory signal to influence eligible connections. Izhikevich {[}2{]}
+and Frémaux and Gerstner {[}3{]} describe this three-factor approach to
+the distal reward problem.
+
+In NeuroNav, decaying presynaptic and postsynaptic traces are
+incremented when their corresponding neurons spike. A postsynaptic spike
+adds a positive contribution proportional to the preceding presynaptic
+trace, while a presynaptic spike adds a negative contribution
+proportional to the preceding postsynaptic trace. The resulting
+eligibility e is decayed exponentially and masked to existing
+connections. The actual weight update is gated by the reward prediction
+error:
+
+\begin{equation}\Delta w_{ij}=\eta\delta_{\mathrm{clip}}e_{ij}\end{equation}
+
+The learning rate \(\eta\) controls the magnitude of change. Positive and
+negative prediction errors can reinforce or weaken eligible connections
+depending on the sign of the trace. Weights are bounded and structural
+inhibitory output connections are excluded from plastic updates. This is
+a local synaptic rule with a global modulatory signal rather than
+gradient backpropagation through the network.
+
+\subsection{Reward prediction and homeostatic
+exploration}\label{reward-prediction-and-homeostatic-exploration}
+
+The temporal-difference (TD) critic estimates value from exponentially
+smoothed sensory features. The prediction error compares the immediate
+reward and discounted current value with the previous value estimate:
+
+\begin{equation}\delta_t=R_t+\gamma V_t-V_{t-1}\end{equation}
+
+This mechanism is inspired by reward-prediction-error accounts of
+dopamine signaling {[}4{]}. A linear critic with TD eligibility traces
+updates its feature weights and bias, while the clipped error modulates
+the spiking actor. The model also supplies random positive current to
+neurons whose estimated firing rates fall below a target. This
+homeostatic exploration mechanism allows spontaneous activity when
+sensory drive is weak; it does not guarantee a particular realized
+firing rate or optimal exploration policy.
+
+\section{Neural Architecture and Relocation
+Protocol}\label{neural-architecture-and-relocation-protocol}
+
+\subsection{Embodied sensory--motor
+controller}\label{embodied-sensorymotor-controller}
+
+The environment was a unit-square arena containing three positive and
+three negative circular regions, each with radius 0.12. Four agents
+moved using forward and angular commands generated by their own
+networks. Each agent had twelve ray sensors spanning 160 degrees with a
+maximum range of 0.6 world units. Each ray encoded one of four hit
+categories: reward, punishment, wall or another agent. Two additional
+interoceptive channels indicated whether the agent was inside a reward
+or punishment region. This produced 50 sensory inputs. The probability
+of a sensory spike was proportional to proximity, with a maximum input
+rate of 100 Hz.
+
+The feed-forward architecture contained 64 hidden LIF neurons and three
+motor output neurons. Initial connectivity was sampled with probability
+0.4. Approximately 20\% of hidden neurons were inhibitory; their output
+connections were structurally assigned to individual motor pools and
+held fixed. The remaining plastic connections were updated by the
+reward-modulated rule. Motor spike rates were smoothed over a 100 ms
+time constant. Forward movement was proportional to the forward rate,
+and angular movement was proportional to the difference between left and
+right rates. The resulting heading and position were integrated by the
+environment, which clipped positions at the arena boundaries.
+
+\textbf{Sensory rays + interoception \(\rightarrow\) 50 inputs \(\rightarrow\) 64 LIF neurons \(\rightarrow\) 3
+motor neurons}
+
+Environment feedback \(\rightarrow\) TD critic \(\rightarrow\) eligibility-gated synaptic updates
+
+Figure 1: Functional organization of the NeuroNav controller.
+
+Reward was calculated after movement. Each positive region containing an
+agent contributed +1, each negative region contributed -1, each step
+incurred -0.001, and wall contact incurred an additional -0.05.
+Overlapping regions could contribute simultaneously. Potential-based
+reward shaping and region drift were disabled in the final
+configuration, isolating the imposed relocation as the environmental
+change. The critic and the neural controller received the resulting
+scalar feedback.
+
+\subsection{Model configuration}\label{model-configuration}
+
+Table 1: Principal parameters from the final experiment configuration.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Parameter
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Value
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Simulation step; membrane time constant & 1 ms; 20 ms \\
+Rest/reset; threshold; refractory period & -65 mV; -50 mV; 5 ms \\
+Pre/post trace; eligibility time constant & 20 ms; 500 ms \\
+STDP potentiation/depression; actor rate & 0.010 / 0.012; 0.01 \\
+Critic discount; trace decay; learning rate & 0.95; 0.92; 0.01 \\
+Target firing rate; synaptic gain & 2 Hz; 70 \\
+Weight bounds; normalization interval & {[}0, 1{]}; 500 steps \\
+Agents; seeds; phase duration; window & 4; 10; 20,000; 500 steps \\
+\end{longtable}
+
+Plastic incoming weights were periodically normalized toward a sum of
+eight, with clipping preserving the configured bounds. The frozen
+condition disabled critic weight updates, actor weight updates and
+periodic weight maintenance from initialization. Dynamic membrane
+states, sensory encoding, homeostatic noise and motor decoding remained
+active. Consequently, the comparison measures the combined effect of
+enabling learning and its associated weight maintenance, not an isolated
+STDP ablation.
+
+\subsection{Paired evaluation and statistical
+analysis}\label{paired-evaluation-and-statistical-analysis}
+
+Ten seeds (0--9) were evaluated in both learning-enabled and frozen
+conditions. Each run consisted of 20,000 initial steps followed by
+20,000 relocated steps. At the transition, only positive-region centers
+were resampled within the arena; punishment locations, agent positions
+and neural state were retained. The sensory cache was refreshed and
+occupancy counters were reset. Each phase contained forty nonoverlapping
+500-step measurement windows, yielding 1,600 recorded windows across all
+seeds, modes and phases, or 3.2 million agent-step observations.
+
+Reward and punishment occupancy were defined as the fraction of
+agent-steps inside at least one region of the corresponding type. Mean
+reward included all environmental penalties and region contributions.
+Neural activity was measured as the total number of hidden and output
+spikes divided by the number of agent-steps. For each seed and phase,
+window means were weighted by their sample counts, and the frozen value
+was subtracted from the learning-enabled value. The analysis resampled
+the ten paired differences 10,000 times using a fixed bootstrap seed of
+42 and reported the 2.5th and 97.5th percentiles. Agents and windows
+were not treated as independent statistical replicates.
+
+\section{Results and Discussion}\label{results-and-discussion}
+
+The final experiment showed a consistent increase in reward occupancy
+when learning was enabled, with a larger difference in the relocated
+phase. Table 2 reports phase averages calculated from the supplied
+window-level results. Table 3 reports paired differences and exploratory
+bootstrap intervals from the supplied summary. The two tables
+distinguish absolute performance from the incremental effect of enabling
+learning.
+
+Table 2: Phase means across ten seeds.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 10\tabcolsep) * \real{0.1667}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Phase
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Reward (\%)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Penalty (\%)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Mean reward
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Spikes/step
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+initial & frozen & 4.29 & 3.62 & -0.0146 & 0.180 \\
+initial & learn & 6.93 & 7.51 & -0.0172 & 0.373 \\
+relocated & frozen & 3.66 & 3.04 & -0.0148 & 0.175 \\
+relocated & learn & 8.79 & 5.73 & 0.0193 & 0.364 \\
+\end{longtable}
+
+Table 3: Learning minus frozen; exploratory 95\% paired bootstrap
+intervals.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Phase
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Metric
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Difference
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+95\% interval
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Positive seeds
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+initial & Reward (pp) & 2.6434 & {[}0.8387, 4.3864{]} & 8/10 \\
+initial & Penalty (pp) & 3.8955 & {[}2.0358, 5.4806{]} & 9/10 \\
+initial & Mean reward & -0.0026 & {[}-0.0287, 0.0277{]} & 4/10 \\
+initial & Spikes/step & 0.1929 & {[}0.1650, 0.2183{]} & 10/10 \\
+relocated & Reward (pp) & 5.1347 & {[}2.5665, 7.6575{]} & 9/10 \\
+relocated & Penalty (pp) & 2.6917 & {[}0.9555, 4.1469{]} & 8/10 \\
+relocated & Mean reward & 0.0340 & {[}0.0110, 0.0571{]} & 9/10 \\
+relocated & Spikes/step & 0.1889 & {[}0.1691, 0.2108{]} & 10/10 \\
+\end{longtable}
+
+\subsection{Reward engagement and environmental
+change}\label{reward-engagement-and-environmental-change}
+
+Initial reward occupancy increased from 4.29\% in the frozen condition
+to 6.93\% with learning, a difference of 2.64 percentage points (95\%
+bootstrap interval: 0.84--4.39). Eight seeds showed positive
+differences. After relocation, reward occupancy was 8.79\% with learning
+compared with 3.66\% when frozen, a difference of 5.13 percentage points
+(2.57--7.66). Nine seeds favored learning. The relocated learning
+condition therefore spent approximately 2.4 times as much time in
+positive regions as its frozen counterpart. These findings support
+reward engagement despite the changed environment.
+
+The larger post-relocation difference is consistent with an adaptive
+controller, but it does not establish that relocation itself improved
+learning. The relocated phase also occurred later in training, and no
+matched condition continued learning without relocation. Furthermore,
+the frozen comparison was frozen from initialization rather than after
+initial training. The results therefore cannot separate previously
+acquired behavior from new plasticity after the change. A future
+experiment should freeze a trained controller immediately before
+relocation and include a no-relocation control.
+
+\includegraphics[width=5.8in,height=4.51111in]{./media/image1.png}
+
+Figure 2: Reward and punishment occupancy over time. Shading represents
+across-seed standard deviation; the dashed line marks relocation at step
+20,000.
+
+Figure 2 shows substantial variation across windows and seeds rather
+than a smooth convergence curve. The supplied analysis does not
+calculate a sustained recovery time relative to pre-change occupancy. A
+transient return to a previous occupancy level would not establish
+stable recovery. Accordingly, recovery latency is not reported as a
+measured outcome.
+
+\subsection{Punishment exposure and net
+reward}\label{punishment-exposure-and-net-reward}
+
+Learning also increased punishment occupancy, from 3.62\% to 7.51\%
+initially and from 3.04\% to 5.73\% after relocation. The paired
+increases were 3.90 and 2.69 percentage points, respectively, with
+positive differences in nine and eight seeds. This is an important
+counterpoint to the reward result: greater positive-region occupancy
+does not demonstrate effective avoidance. The initial mean reward
+difference was -0.0026, with an interval spanning zero (-0.0287 to
+0.0277). The increased reward engagement was therefore not sufficient to
+establish a net initial benefit.
+
+After relocation, mean reward increased from -0.0148 to +0.0193 per
+agent-step, a paired improvement of 0.0340 (0.0110--0.0571). Nine seeds
+favored learning. The positive net result indicates that the balance of
+rewarding and penalized experiences improved in the second phase despite
+increased punishment exposure. Because occupancy is a binary indicator
+while reward sums contributions from overlapping regions and wall
+penalties, the occupancy difference alone cannot exactly reconstruct net
+reward. Direct measures of approach direction, avoidance turns and dwell
+time would help distinguish purposeful navigation from increased
+movement or prolonged region visits.
+
+\subsection{Neural activity and
+limitations}\label{neural-activity-and-limitations}
+
+Hidden and output spike activity increased from 0.180 to 0.373 spikes
+per agent-step initially and from 0.175 to 0.364 after relocation. All
+ten seeds showed increased activity in both phases. This approximately
+twofold increase suggests that learning and weight maintenance altered
+neural engagement. It is not evidence of energy savings: the experiment
+did not measure power, execution energy, synaptic operations or hardware
+efficiency, and sensory spikes were excluded from this metric. Although
+neural signaling has an energetic cost in biological systems {[}5{]},
+simulation spike counts cannot be converted directly into physical
+energy consumption.
+
+The principal limitations are the small number of independent seeds, the
+simplified two-dimensional environment, possible region overlap and the
+lack of a separate ablation for the critic, normalization and inhibitory
+routing. The bootstrap intervals are exploratory rather than definitive
+population-level guarantees. The inherited architecture includes
+structured inhibition, but the final results do not demonstrate that
+this mechanism produced avoidance. Stronger tests could vary punishment
+salience, compare critic and actor ablations, record trajectories and
+quantify recovery using a prespecified sustained threshold. These
+additions would clarify whether the observed advantage reflects
+generalizable navigation rather than a particular configuration of the
+simulator.
+
+\section{Conclusions}\label{conclusions}
+
+NeuroNav demonstrates that a reward-modulated spiking controller can
+improve reward-region engagement relative to an initially frozen network
+without backpropagation or a separate steering controller. Across ten
+paired seeds, reward occupancy increased by 2.64 percentage points
+before relocation and 5.13 percentage points afterward. The relocated
+phase also showed a positive mean reward advantage of 0.0340 per
+agent-step. However, punishment occupancy increased in both phases and
+neural activity approximately doubled. The results support a limited but
+measurable behavioral benefit under environmental change, not complete
+avoidance, proven recovery or energy efficiency.
+
+Future work should isolate post-change learning using a trained-frozen
+control, include a no-relocation comparison, and measure directional
+avoidance and sustained recovery. The combination of local eligibility
+traces, reward prediction and embodied sensory feedback provides a
+useful experimental platform for studying the opportunities and
+limitations of brain-inspired adaptive navigation.
+
+\section*{Acknowledgments}\label{acknowledgments}
+
+The author acknowledges the inherited spiking neural network and
+environment implementation on which NeuroNav was built. {[}Confirm
+upstream repository URL, author, reuse permission and any additional
+contributors before submission.{]}
+
+\section*{References}\label{references}
+
+{[}1{]} Markram, H., Lübke, J., Frotscher, M., and Sakmann, B., 1997,
+``Regulation of Synaptic Efficacy by Coincidence of Postsynaptic APs and
+EPSPs,'' Science, 275(5297), pp. 213--215.
+
+{[}2{]} Izhikevich, E. M., 2007, ``Solving the Distal Reward Problem
+Through Linkage of STDP and Dopamine Signaling,'' Cerebral Cortex,
+17(10), pp. 2443--2452.
+
+{[}3{]} Frémaux, N., and Gerstner, W., 2016, ``Neuromodulated
+Spike-Timing-Dependent Plasticity, and Theory of Three-Factor Learning
+Rules,'' Frontiers in Neural Circuits, 9, Article 85.
+
+{[}4{]} Schultz, W., Dayan, P., and Montague, P. R., 1997, ``A Neural
+Substrate of Prediction and Reward,'' Science, 275(5306), pp.
+1593--1599.
+
+{[}5{]} Attwell, D., and Laughlin, S. B., 2001, ``An Energy Budget for
+Signaling in the Grey Matter of the Brain,'' Journal of Cerebral Blood
+Flow \& Metabolism, 21(10), pp. 1133--1145.
+
+\appendix
+\section{ Reproduction and Source
+Code}\label{appendix-reproduction-and-source-code}
+
+The complete supplied Python codebase is provided in the companion
+source listing. The separate submission archive also contains the
+original documentation, tests and result files. Run the following
+commands from the NeuroNav directory:
+
+python -m pip install -r requirements.txt
+
+python -m pytest -q
+
+python experiment.py -\/-agents 4 -\/-steps 20000 -\/-window 500
+-\/-seeds 10 -\/-out results
+
+python analyze.py results
+
+python -m ui.app
+
+The main results use the archived ten-seed experiment. Its paired statistics were recomputed from the original window data. A separate execution check used two agents, two seeds, 100 steps per phase and 50-step windows; both conditions had identical measured metrics in this short check. This is a smoke test, not a replication of the full experiment. The full experiment was not rerun and the interactive GUI was not verified because Pygame was unavailable. The source listings retain the original comments and
+implementation.
+
+The complete Python source listings follow.
+\subsection*{\detokenize{analyze.py}}
+\lstinputlisting{source/analyze.py}
+\subsection*{\detokenize{config.py}}
+\lstinputlisting{source/config.py}
+\subsection*{\detokenize{conftest.py}}
+\lstinputlisting{source/conftest.py}
+\subsection*{\detokenize{env/__init__.py}}
+\lstinputlisting{source/env/__init__.py}
+\subsection*{\detokenize{env/encoding.py}}
+\lstinputlisting{source/env/encoding.py}
+\subsection*{\detokenize{env/reflex.py}}
+\lstinputlisting{source/env/reflex.py}
+\subsection*{\detokenize{env/regions.py}}
+\lstinputlisting{source/env/regions.py}
+\subsection*{\detokenize{env/vision.py}}
+\lstinputlisting{source/env/vision.py}
+\subsection*{\detokenize{evaluate.py}}
+\lstinputlisting{source/evaluate.py}
+\subsection*{\detokenize{experiment.py}}
+\lstinputlisting{source/experiment.py}
+\subsection*{\detokenize{snn/__init__.py}}
+\lstinputlisting{source/snn/__init__.py}
+\subsection*{\detokenize{snn/homeostasis.py}}
+\lstinputlisting{source/snn/homeostasis.py}
+\subsection*{\detokenize{snn/network.py}}
+\lstinputlisting{source/snn/network.py}
+\subsection*{\detokenize{snn/neuron.py}}
+\lstinputlisting{source/snn/neuron.py}
+\subsection*{\detokenize{snn/stability.py}}
+\lstinputlisting{source/snn/stability.py}
+\subsection*{\detokenize{snn/synapses.py}}
+\lstinputlisting{source/snn/synapses.py}
+\subsection*{\detokenize{tests/test_eligibility.py}}
+\lstinputlisting{source/tests/test_eligibility.py}
+\subsection*{\detokenize{tests/test_experiment.py}}
+\lstinputlisting{source/tests/test_experiment.py}
+\subsection*{\detokenize{tests/test_gui_smoke.py}}
+\lstinputlisting{source/tests/test_gui_smoke.py}
+\subsection*{\detokenize{tests/test_homeostasis.py}}
+\lstinputlisting{source/tests/test_homeostasis.py}
+\subsection*{\detokenize{tests/test_inhibition.py}}
+\lstinputlisting{source/tests/test_inhibition.py}
+\subsection*{\detokenize{tests/test_live_export.py}}
+\lstinputlisting{source/tests/test_live_export.py}
+\subsection*{\detokenize{tests/test_neuron.py}}
+\lstinputlisting{source/tests/test_neuron.py}
+\subsection*{\detokenize{tests/test_relocation.py}}
+\lstinputlisting{source/tests/test_relocation.py}
+\subsection*{\detokenize{tests/test_stability.py}}
+\lstinputlisting{source/tests/test_stability.py}
+\subsection*{\detokenize{tests/test_three_factor.py}}
+\lstinputlisting{source/tests/test_three_factor.py}
+\subsection*{\detokenize{tests/test_vision.py}}
+\lstinputlisting{source/tests/test_vision.py}
+\subsection*{\detokenize{train.py}}
+\lstinputlisting{source/train.py}
+\subsection*{\detokenize{ui/__init__.py}}
+\lstinputlisting{source/ui/__init__.py}
+\subsection*{\detokenize{ui/app.py}}
+\lstinputlisting{source/ui/app.py}
+\subsection*{\detokenize{ui/export.py}}
+\lstinputlisting{source/ui/export.py}
+\subsection*{\detokenize{ui/panels.py}}
+\lstinputlisting{source/ui/panels.py}
+\subsection*{\detokenize{ui/render.py}}
+\lstinputlisting{source/ui/render.py}
+\subsection*{\detokenize{ui/simulation.py}}
+\lstinputlisting{source/ui/simulation.py}
+\subsection*{\detokenize{viz/__init__.py}}
+\lstinputlisting{source/viz/__init__.py}
+\subsection*{\detokenize{viz/monitors.py}}
+\lstinputlisting{source/viz/monitors.py}
+
+\end{document}
